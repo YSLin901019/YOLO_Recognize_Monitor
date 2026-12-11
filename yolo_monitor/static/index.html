@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YOLO Recognize Monitor</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">YOLO Recognize Monitor<span class="sub">iSmartWave 辨識流程監控</span></div>
+  <div class="state"><span id="state-pill" class="pill">—</span><span id="uptime" class="muted"></span></div>
+  <div class="actions">
+    <button id="btn-start" class="primary">開始</button>
+    <button id="btn-stop">停止</button>
+    <button id="btn-reset" title="清除統計與趨勢圖">重設統計</button>
+    <button id="btn-snapshot" title="把最新一筆 IQ／時頻圖存到 data/，可用檔案來源重播">儲存這筆</button>
+    <a id="btn-export" class="button" href="/api/export" title="下載目前統計 JSON">匯出</a>
+  </div>
+</header>
+<div id="banner" class="banner hidden"></div>
+
+<div class="layout">
+<aside class="sidebar">
+  <section class="panel">
+    <h2>資料來源</h2>
+    <label>來源<select id="source-type" data-key="source.type"></select></label>
+    <label id="row-file" class="hidden">檔案<select id="source-file" data-key="source.file"></select></label>
+    <label id="row-serial">bladeRF 序號<select id="source-serial" data-key="source.serial"></select></label>
+    <label class="check"><input type="checkbox" data-key="source.pipelined"> 擷取與處理分執行緒</label>
+    <label>佇列深度<input type="number" min="1" max="16" step="1" data-key="source.queue_depth"></label>
+    <label class="check" id="row-realtime"><input type="checkbox" data-key="source.realtime"> 依擷取時長節流（模擬／檔案）</label>
+  </section>
+
+  <section class="panel">
+    <h2>bladeRF（比照主系統）</h2>
+    <dl class="kv" id="rf-fixed"></dl>
+    <label>中心頻率 (MHz，逗號分隔)<input type="text" id="rf-freqs" data-key="rf.frequencies_mhz"></label>
+    <div class="chips">
+      <button class="chip" data-freqs="patrol">YOLO 輪巡 7 點</button>
+      <button class="chip" data-freqs="2425">只 2425</button>
+      <button class="chip" data-freqs="5800">只 5800</button>
+    </div>
+    <label class="check"><input type="checkbox" data-key="rf.hop"> 每次擷取換下一個頻點</label>
+    <label>增益 (dB)<input type="number" min="-15" max="60" step="1" data-key="rf.gain_db"></label>
+    <label>Quick tune 預載
+      <select data-key="rf.quick_tune">
+        <option value="list">只預載上面的頻點</option>
+        <option value="grid">比照主系統：119 格點 + 頻點</option>
+        <option value="off">關閉（全部完整調諧）</option>
+      </select>
+    </label>
+  </section>
+
+  <section class="panel">
+    <h2>時頻圖（STFT）</h2>
+    <label>FFT size
+      <span class="inline"><input type="number" min="16" max="16384" step="1" data-key="spectrogram.fft_size">
+      <select id="fft-preset"><option value="">常用…</option><option>256</option><option>320</option><option>384</option><option>512</option><option>768</option><option>1024</option></select></span>
+    </label>
+    <label>Overlap（0–0.95）<input type="number" min="0" max="0.95" step="0.05" data-key="spectrogram.overlap"></label>
+    <label>窗函數<select id="window" data-key="spectrogram.window"></select></label>
+    <label id="row-beta">Kaiser β<input type="number" min="0" max="40" step="0.5" data-key="spectrogram.kaiser_beta"></label>
+    <label>引擎
+      <select data-key="spectrogram.engine"><option value="torch">torch（主系統）</option><option value="numpy">numpy</option></select>
+    </label>
+    <label>torch 執行緒（0＝預設）<input type="number" min="0" max="64" step="1" data-key="spectrogram.torch_threads"></label>
+    <button id="btn-stft-default" class="small">還原主系統預設（384／0.3／Kaiser β5）</button>
+    <dl class="kv" id="geometry"></dl>
+  </section>
+
+  <section class="panel">
+    <h2>模型</h2>
+    <label>模型檔<select id="model-path" data-key="model.path"></select></label>
+    <label class="check"><input type="checkbox" data-key="model.input_auto"> 輸入尺寸依模型檔</label>
+    <div class="inline2">
+      <label>輸入高 H<input type="number" min="32" max="4096" step="32" data-key="model.input_height"></label>
+      <label>輸入寬 W<input type="number" min="32" max="4096" step="32" data-key="model.input_width"></label>
+    </div>
+    <label class="check"><input type="checkbox" data-key="model.blur"> GaussianBlur 3×3</label>
+    <div class="inline2">
+      <label>信心門檻<input type="number" min="0.01" max="0.99" step="0.01" data-key="model.conf"></label>
+      <label>NMS IoU<input type="number" min="0.05" max="0.99" step="0.05" data-key="model.iou"></label>
+    </div>
+    <label>Unknown 壓制 IoU<input type="number" min="0.05" max="0.99" step="0.05" data-key="model.unknown_suppress_iou"></label>
+    <dl class="kv" id="model-info"></dl>
+  </section>
+
+  <section class="panel">
+    <h2>執行</h2>
+    <label>擷取執行緒 CPU（例：0）<input type="text" data-key="runtime.acq_cpus" placeholder="不限制"></label>
+    <label>處理執行緒 CPU（例：1-3）<input type="text" data-key="runtime.proc_cpus" placeholder="不限制"></label>
+    <label>處理速率上限 FPS（0＝不限）<input type="number" min="0" max="1000" step="1" data-key="runtime.max_fps"></label>
+  </section>
+</aside>
+
+<main class="main">
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid2">
+    <div class="card">
+      <div class="card-head"><h3>每張處理耗時（ms，堆疊）</h3><div class="legend" id="legend-proc"></div></div>
+      <canvas id="chart-proc" height="220"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>端到端延遲（ms）</h3><span class="muted small">擷取開始 → 偵測完成</span></div>
+      <canvas id="chart-e2e" height="220"></canvas>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3>各階段耗時</h3><span class="muted small" id="stats-window"></span>
+      <label class="check small right"><input type="checkbox" id="show-all-stages"> 顯示細項</label></div>
+    <table class="stages" id="stages">
+      <thead><tr><th>階段</th><th class="num">最近</th><th class="num">平均</th><th class="num">p50</th><th class="num">p95</th><th class="num">最大</th><th class="bar-col">平均（相對處理合計）</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <div class="card-head"><h3>CPU 使用率（%）</h3><div class="legend" id="legend-cpu"></div></div>
+      <canvas id="chart-cpu" height="200"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>CPU 與系統</h3></div>
+      <div id="cores" class="cores"></div>
+      <table class="mini" id="threads"><thead><tr><th>執行緒</th><th class="num">CPU %</th></tr></thead><tbody></tbody></table>
+      <dl class="kv" id="sysinfo"></dl>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3>最新一張</h3><span class="muted small" id="latest-meta"></span>
+      <div class="right controls">
+        <label class="check small"><input type="checkbox" id="img-rotate"> 時間軸水平</label>
+        <label class="check small"><input type="checkbox" id="img-boxes" checked> 偵測框</label>
+        <select id="img-cmap" class="small"></select>
+        <label class="check small"><input type="checkbox" id="img-pause"> 暫停更新</label>
+      </div></div>
+    <div class="images" id="images">
+      <figure><figcaption>時頻圖（uint8，min-max）<span class="muted" id="cap-spec"></span></figcaption><img id="img-spec" alt="時頻圖"></figure>
+      <figure><figcaption>模型輸入（模型看到的）<span class="muted" id="cap-model"></span></figcaption><img id="img-model" alt="模型輸入"></figure>
+      <div class="dets">
+        <table class="mini" id="dets"><thead><tr><th>類別</th><th class="num">信心</th><th class="num">中心 MHz</th><th class="num">頻寬 MHz</th><th class="num">時間 ms</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card"><div class="card-head"><h3>資料來源資訊</h3></div><dl class="kv" id="source-info"></dl></div>
+    <div class="card"><div class="card-head"><h3>訊息</h3></div><ul class="messages" id="messages"></ul></div>
+  </section>
+</main>
+</div>
+<div id="tooltip" class="tooltip hidden"></div>
+<script src="/charts.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

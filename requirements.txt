@@ -1,0 +1,7 @@
+# 已包含在 ../ismartwave/.venv。hailo_platform（HailoRT）與 bladerf（libbladeRF）為系統套件。
+numpy>=1.26
+opencv-python-headless>=4.8   # 或系統 python3-opencv
+psutil>=5.9
+torch>=2.2                    # 選配：STFT torch 引擎（主系統同款）；沒有時用 numpy
+cryptography>=41              # 選配：解密 .hef.enc
+# ultralytics                 # 選配：.pt 模型（CPU 推論）

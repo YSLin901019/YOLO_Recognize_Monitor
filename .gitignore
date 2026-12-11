@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+data/
+models/*
+!models/README.md
+*.log
+.pytest_cache/
