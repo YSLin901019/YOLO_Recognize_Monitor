@@ -30,6 +30,7 @@ const chartCpu = new ChartKit.TimeChart($("#chart-cpu"), CPU_SERIES, {
 ChartKit.legend($("#legend-proc"), PROC_SERIES);
 ChartKit.legend($("#legend-cpu"), CPU_SERIES, "line");
 $("#show-all-stages").checked = true;
+Help.decorateLabels();
 
 // ── API ─────────────────────────────────────────────────────────────────
 async function api(path, body) {
@@ -188,7 +189,7 @@ async function loadOptions() {
 
 function kv(rows) {
   return rows.filter((r) => r[1] !== undefined && r[1] !== null && r[1] !== "")
-    .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+    .map(([k, v]) => `<dt><span${Help.attr(k)}>${esc(k)}</span></dt><dd>${esc(v)}</dd>`).join("");
 }
 
 // ── 狀態 ────────────────────────────────────────────────────────────────
@@ -225,7 +226,7 @@ function fmtDuration(sec) {
 function st(s, key) { return s.stats.stages[key]; }
 
 function tile(label, value, unit, note) {
-  return `<div class="tile"><div class="label">${esc(label)}</div><div class="value">${esc(value)}<span class="unit">${esc(unit)}</span></div><div class="note">${esc(note || "")}</div></div>`;
+  return `<div class="tile"><div class="label"><span${Help.attr(label)}>${esc(label)}</span></div><div class="value">${esc(value)}<span class="unit">${esc(unit)}</span></div><div class="note">${esc(note || "")}</div></div>`;
 }
 
 function renderTiles(s) {
@@ -261,7 +262,7 @@ function renderStages(s) {
     if (x.group !== group) { group = x.group; html += `<tr class="group"><td colspan="7">${esc(GROUP_LABEL[group] || group)}</td></tr>`; }
     const pct = share.has(x.group) && procMean ? `${((x.mean_ms / procMean) * 100).toFixed(0)}%` : "";
     const color = { acquire: "--series-1", queue: "--series-1", stft: "--series-1", pre: "--series-2", model: "--series-3", total: "--series-1" }[x.group] || "--series-1";
-    html += `<tr class="${isTotal ? "total" : "sub"}"><td title="${esc(key)}">${esc(x.label)}</td>
+    html += `<tr class="${isTotal ? "total" : "sub"}"><td><span${Help.attr(key)}>${esc(x.label)}</span></td>
       <td class="num">${fmt(x.last_ms)}</td><td class="num">${fmt(x.mean_ms)}</td><td class="num">${fmt(x.p50_ms)}</td>
       <td class="num">${fmt(x.p95_ms)}</td><td class="num">${fmt(x.max_ms)}</td>
       <td><div class="barwrap"><div class="bar" style="width:${Math.max(0.5, (x.mean_ms / ref) * 100).toFixed(1)}%;background:var(${color})"></div><span>${pct}</span></div></td></tr>`;
@@ -320,18 +321,25 @@ function renderSystem(sys) {
 function renderLatest(s) {
   const L = s.latest;
   if (!L) { $("#latest-meta").textContent = "尚無資料"; $("#dets tbody").innerHTML = ""; return; }
-  const info = L.info || {};
-  const parts = [`#${L.seq}`, `${fmt(L.center_freq_mhz)} MHz`];
-  if (L.gain_db != null) parts.push(`增益 ${L.gain_db} dB`);
-  if (info.retune) parts.push(`換頻 ${info.retune === "quick" ? "quick tune" : "完整調諧"}`);
-  if (info.clip_ratio != null) parts.push(`削波 ${(info.clip_ratio * 100).toFixed(3)}%`);
-  parts.push(`dB 範圍 ${fmt(L.spectrogram_db_range[0])} ~ ${fmt(L.spectrogram_db_range[1])}`);
-  if (L.kind === "spectrogram") parts.push("時頻圖由來源提供");
-  $("#latest-meta").textContent = parts.join("・");
+  $("#latest-meta").innerHTML = metaParts(L, fmt);
   $("#cap-spec").textContent = `${L.spectrogram_shape[0]} × ${L.spectrogram_shape[1]}`;
-  $("#cap-model").textContent = `${s.input_hw[0]} × ${s.input_hw[1]}`;
+  const hw = L.input_hw || s.input_hw;
+  $("#cap-model").textContent = `${hw[0]} × ${hw[1]}`;
   $("#dets tbody").innerHTML = L.detections.length ? L.detections.map((d) => `<tr><td>${esc(d.class_name)}</td><td class="num">${d.score.toFixed(2)}</td><td class="num">${d.signal_fc_mhz.toFixed(1)}</td><td class="num">${d.bandwidth_mhz.toFixed(2)}</td><td class="num">${d.t_start_ms.toFixed(2)}–${d.t_end_ms.toFixed(2)}</td></tr>`).join("")
     : `<tr><td colspan="5" class="muted">這張沒有偵測框</td></tr>`;
+}
+
+// 一張結果的說明列（seq、頻率、增益…），每段都可 hover 看說明；多頻點頁也用
+function metaParts(L, fmt) {
+  const info = L.info || {};
+  const part = (key, text) => `<span${Help.attr(key)}>${esc(text)}</span>`;
+  const parts = [part("seq", `#${L.seq}`), part("中心頻率", `${fmt(L.center_freq_mhz)} MHz`)];
+  if (L.gain_db != null) parts.push(part("增益", `增益 ${L.gain_db} dB`));
+  if (info.retune) parts.push(part("換頻", `換頻 ${info.retune === "quick" ? "quick tune" : "完整調諧"}`));
+  if (info.clip_ratio != null) parts.push(part("削波", `削波 ${(info.clip_ratio * 100).toFixed(3)}%`));
+  parts.push(part("dB 範圍", `dB 範圍 ${fmt(L.spectrogram_db_range[0])} ~ ${fmt(L.spectrogram_db_range[1])}`));
+  if (L.kind === "spectrogram") parts.push(part("來源提供", "時頻圖由來源提供"));
+  return parts.join("・");
 }
 
 function renderSource(src) {
@@ -378,15 +386,30 @@ function refreshImages() {
   if (status.latest.seq === lastImageSeq) return;
   lastImageSeq = status.latest.seq;
   const q = `rotate=${$("#img-rotate").checked ? 1 : 0}&boxes=${$("#img-boxes").checked ? 1 : 0}&cmap=${encodeURIComponent($("#img-cmap").value || "viridis")}&seq=${lastImageSeq}`;
-  $("#img-spec").src = `/api/image/spectrogram.jpg?${q}`;
-  $("#img-model").src = `/api/image/model_input.jpg?${q}`;
+  // 指定 seq：圖與表格一定是同一張；伺服器找不到這張時回 404，保留舊圖、下一輪再試
+  const seq = lastImageSeq;
+  Promise.all([fetchBlob(`/api/image/spectrogram.jpg?${q}`), fetchBlob(`/api/image/model_input.jpg?${q}`)])
+    .then(([a, b]) => { showBlob($("#img-spec"), a); showBlob($("#img-model"), b); })
+    .catch(() => { if (lastImageSeq === seq) lastImageSeq = -1; });
   $("#images").classList.toggle("rotated", $("#img-rotate").checked);
+}
+
+async function fetchBlob(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.blob();
+}
+
+function showBlob(img, blob) {
+  const old = img.dataset.objUrl;
+  img.src = img.dataset.objUrl = URL.createObjectURL(blob);
+  if (old) URL.revokeObjectURL(old);
 }
 
 async function tick() {
   await refreshStatus();
+  refreshImages();          // 緊接在狀態之後要圖，那一張還在伺服器記憶體裡
   await refreshHistory();
-  refreshImages();
 }
 
 (async () => {

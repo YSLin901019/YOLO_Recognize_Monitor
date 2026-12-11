@@ -10,6 +10,7 @@
 <header class="topbar">
   <div class="brand">YOLO Recognize Monitor<span class="sub">iSmartWave 辨識流程監控</span></div>
   <div class="state"><span id="state-pill" class="pill">—</span><span id="uptime" class="muted"></span></div>
+  <nav class="nav"><a href="/" class="active">流程監控</a><a href="/detections" data-help="det.page">多頻點偵測</a></nav>
   <div class="actions">
     <button id="btn-start" class="primary">開始</button>
     <button id="btn-stop">停止</button>
@@ -23,7 +24,7 @@
 <div class="layout">
 <aside class="sidebar">
   <section class="panel">
-    <h2>資料來源</h2>
+    <h2><span data-help="panel.source">資料來源</span></h2>
     <label>來源<select id="source-type" data-key="source.type"></select></label>
     <label id="row-file" class="hidden">檔案<select id="source-file" data-key="source.file"></select></label>
     <label id="row-serial">bladeRF 序號<select id="source-serial" data-key="source.serial"></select></label>
@@ -33,7 +34,7 @@
   </section>
 
   <section class="panel">
-    <h2>bladeRF（比照主系統）</h2>
+    <h2><span data-help="panel.rf">bladeRF（比照主系統）</span></h2>
     <dl class="kv" id="rf-fixed"></dl>
     <label>中心頻率 (MHz，逗號分隔)<input type="text" id="rf-freqs" data-key="rf.frequencies_mhz"></label>
     <div class="chips">
@@ -53,10 +54,10 @@
   </section>
 
   <section class="panel">
-    <h2>時頻圖（STFT）</h2>
+    <h2><span data-help="panel.stft">時頻圖（STFT）</span></h2>
     <label>FFT size
       <span class="inline"><input type="number" min="16" max="16384" step="1" data-key="spectrogram.fft_size">
-      <select id="fft-preset"><option value="">常用…</option><option>256</option><option>320</option><option>384</option><option>512</option><option>768</option><option>1024</option></select></span>
+      <select id="fft-preset" data-help="fft-preset"><option value="">常用…</option><option>256</option><option>320</option><option>384</option><option>512</option><option>768</option><option>1024</option></select></span>
     </label>
     <label>Overlap（0–0.95）<input type="number" min="0" max="0.95" step="0.05" data-key="spectrogram.overlap"></label>
     <label>窗函數<select id="window" data-key="spectrogram.window"></select></label>
@@ -70,7 +71,7 @@
   </section>
 
   <section class="panel">
-    <h2>模型</h2>
+    <h2><span data-help="panel.model">模型</span></h2>
     <label>模型檔<select id="model-path" data-key="model.path"></select></label>
     <label class="check"><input type="checkbox" data-key="model.input_auto"> 輸入尺寸依模型檔</label>
     <div class="inline2">
@@ -87,7 +88,7 @@
   </section>
 
   <section class="panel">
-    <h2>執行</h2>
+    <h2><span data-help="panel.runtime">執行</span></h2>
     <label>擷取執行緒 CPU（例：0）<input type="text" data-key="runtime.acq_cpus" placeholder="不限制"></label>
     <label>處理執行緒 CPU（例：1-3）<input type="text" data-key="runtime.proc_cpus" placeholder="不限制"></label>
     <label>處理速率上限 FPS（0＝不限）<input type="number" min="0" max="1000" step="1" data-key="runtime.max_fps"></label>
@@ -99,61 +100,62 @@
 
   <section class="grid2">
     <div class="card">
-      <div class="card-head"><h3>每張處理耗時（ms，堆疊）</h3><div class="legend" id="legend-proc"></div></div>
+      <div class="card-head"><h3 data-help="chart.proc">每張處理耗時（ms，堆疊）</h3><div class="legend" id="legend-proc"></div></div>
       <canvas id="chart-proc" height="220"></canvas>
     </div>
     <div class="card">
-      <div class="card-head"><h3>端到端延遲（ms）</h3><span class="muted small">擷取開始 → 偵測完成</span></div>
+      <div class="card-head"><h3 data-help="chart.e2e">端到端延遲（ms）</h3><span class="muted small">擷取開始 → 偵測完成</span></div>
       <canvas id="chart-e2e" height="220"></canvas>
     </div>
   </section>
 
   <section class="card">
     <div class="card-head"><h3>各階段耗時</h3><span class="muted small" id="stats-window"></span>
-      <label class="check small right"><input type="checkbox" id="show-all-stages"> 顯示細項</label></div>
+      <label class="check small right"><input type="checkbox" id="show-all-stages"> <span data-help="show-all-stages">顯示細項</span></label></div>
     <table class="stages" id="stages">
-      <thead><tr><th>階段</th><th class="num">最近</th><th class="num">平均</th><th class="num">p50</th><th class="num">p95</th><th class="num">最大</th><th class="bar-col">平均（相對處理合計）</th></tr></thead>
+      <thead><tr><th>階段</th><th class="num"><span data-help="col.last">最近</span></th><th class="num"><span data-help="col.mean">平均</span></th><th class="num"><span data-help="col.p50">p50</span></th><th class="num"><span data-help="col.p95">p95</span></th><th class="num"><span data-help="col.max">最大</span></th><th class="bar-col"><span data-help="col.bar">平均（相對處理合計）</span></th></tr></thead>
       <tbody></tbody>
     </table>
   </section>
 
   <section class="grid2">
     <div class="card">
-      <div class="card-head"><h3>CPU 使用率（%）</h3><div class="legend" id="legend-cpu"></div></div>
+      <div class="card-head"><h3 data-help="chart.cpu">CPU 使用率（%）</h3><div class="legend" id="legend-cpu"></div></div>
       <canvas id="chart-cpu" height="200"></canvas>
     </div>
     <div class="card">
-      <div class="card-head"><h3>CPU 與系統</h3></div>
+      <div class="card-head"><h3 data-help="card.sys">CPU 與系統</h3></div>
       <div id="cores" class="cores"></div>
-      <table class="mini" id="threads"><thead><tr><th>執行緒</th><th class="num">CPU %</th></tr></thead><tbody></tbody></table>
+      <table class="mini" id="threads"><thead><tr><th><span data-help="執行緒">執行緒</span></th><th class="num">CPU %</th></tr></thead><tbody></tbody></table>
       <dl class="kv" id="sysinfo"></dl>
     </div>
   </section>
 
   <section class="card">
-    <div class="card-head"><h3>最新一張</h3><span class="muted small" id="latest-meta"></span>
+    <div class="card-head"><h3>最新一張</h3><a class="small" href="/detections" data-help="det.page">多頻點偵測頁 →</a><span class="muted small" id="latest-meta"></span>
       <div class="right controls">
-        <label class="check small"><input type="checkbox" id="img-rotate"> 時間軸水平</label>
-        <label class="check small"><input type="checkbox" id="img-boxes" checked> 偵測框</label>
-        <select id="img-cmap" class="small"></select>
-        <label class="check small"><input type="checkbox" id="img-pause"> 暫停更新</label>
+        <label class="check small"><input type="checkbox" id="img-rotate"> <span data-help="img-rotate">時間軸水平</span></label>
+        <label class="check small"><input type="checkbox" id="img-boxes" checked> <span data-help="img-boxes">偵測框</span></label>
+        <select id="img-cmap" class="small" data-help="img-cmap"></select>
+        <label class="check small"><input type="checkbox" id="img-pause"> <span data-help="img-pause">暫停更新</span></label>
       </div></div>
     <div class="images" id="images">
-      <figure><figcaption>時頻圖（uint8，min-max）<span class="muted" id="cap-spec"></span></figcaption><img id="img-spec" alt="時頻圖"></figure>
-      <figure><figcaption>模型輸入（模型看到的）<span class="muted" id="cap-model"></span></figcaption><img id="img-model" alt="模型輸入"></figure>
+      <figure><figcaption><span data-help="cap.spec">時頻圖（uint8，min-max）</span><span class="muted" id="cap-spec"></span></figcaption><img id="img-spec" alt="時頻圖"></figure>
+      <figure><figcaption><span data-help="cap.model">模型輸入（模型看到的）</span><span class="muted" id="cap-model"></span></figcaption><img id="img-model" alt="模型輸入"></figure>
       <div class="dets">
-        <table class="mini" id="dets"><thead><tr><th>類別</th><th class="num">信心</th><th class="num">中心 MHz</th><th class="num">頻寬 MHz</th><th class="num">時間 ms</th></tr></thead><tbody></tbody></table>
+        <table class="mini" id="dets"><thead><tr><th><span data-help="det.class">類別</span></th><th class="num"><span data-help="det.score">信心</span></th><th class="num"><span data-help="det.fc">中心 MHz</span></th><th class="num"><span data-help="det.bw">頻寬 MHz</span></th><th class="num"><span data-help="det.time">時間 ms</span></th></tr></thead><tbody></tbody></table>
       </div>
     </div>
   </section>
 
   <section class="grid2">
-    <div class="card"><div class="card-head"><h3>資料來源資訊</h3></div><dl class="kv" id="source-info"></dl></div>
-    <div class="card"><div class="card-head"><h3>訊息</h3></div><ul class="messages" id="messages"></ul></div>
+    <div class="card"><div class="card-head"><h3 data-help="card.source">資料來源資訊</h3></div><dl class="kv" id="source-info"></dl></div>
+    <div class="card"><div class="card-head"><h3 data-help="card.messages">訊息</h3></div><ul class="messages" id="messages"></ul></div>
   </section>
 </main>
 </div>
 <div id="tooltip" class="tooltip hidden"></div>
+<script src="/help.js"></script>
 <script src="/charts.js"></script>
 <script src="/app.js"></script>
 </body>

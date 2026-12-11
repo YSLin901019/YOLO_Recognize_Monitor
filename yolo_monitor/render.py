@@ -12,23 +12,25 @@ COLORMAPS = {
     "inferno": cv2.COLORMAP_INFERNO,
 }
 DISPLAY_LONG_SIDE = 900
+MIN_NARROW_SIDE = 220
 BOX_COLORS = [(80, 220, 255), (90, 255, 120), (255, 170, 60), (255, 90, 200),
               (120, 140, 255), (40, 200, 200), (200, 200, 60), (255, 255, 255)]
 
 
 def render(image_u8: np.ndarray, detections: list[dict], *, colormap: str = "viridis",
            rotate: bool = False, boxes: bool = True, long_side: int = DISPLAY_LONG_SIDE,
-           quality: int = 85) -> bytes:
-    """image_u8：(時間, 頻率) 灰階。detections 的座標為 0–1 正規化（x=頻率、y=時間）。"""
+           min_narrow: int = MIN_NARROW_SIDE, quality: int = 85) -> bytes:
+    """image_u8：(時間, 頻率) 灰階。detections 的座標為 0–1 正規化（x=頻率、y=時間）。
+    min_narrow：窄邊（頻率軸）至少幾個像素，太窄時拉寬，框和字才看得清楚。"""
     h, w = image_u8.shape[:2]
     scale = long_side / max(h, w)
     out_w, out_h = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
     # 窄邊太窄時放大，框和字才看得清楚
-    if min(out_w, out_h) < 220:
+    if min(out_w, out_h) < min_narrow:
         if out_w < out_h:
-            out_w = 220
+            out_w = min_narrow
         else:
-            out_h = 220
+            out_h = min_narrow
     img = cv2.resize(image_u8, (out_w, out_h), interpolation=cv2.INTER_AREA)
     cmap = COLORMAPS.get(colormap)
     img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if cmap is None else cv2.applyColorMap(img, cmap)

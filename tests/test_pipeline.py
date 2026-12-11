@@ -74,6 +74,33 @@ class EngineTest(unittest.TestCase):
                 engine.shutdown()
             self.assertEqual(engine.status()["state"], "idle")
 
+    def test_per_frequency_slots_and_seq_images(self):
+        freqs = [2425.0, 2475.0, 5800.0]
+        engine = make_engine(self.tmp, rf={"frequencies_mhz": freqs, "hop": True})
+        try:
+            engine.start()
+            wait_processed(engine, 8)
+            view = engine.detections_view()
+            self.assertEqual(view["frequencies_mhz"], freqs)
+            slots = {s["fc_mhz"]: s for s in view["slots"]}
+            self.assertEqual(set(slots), set(freqs))
+            for s in slots.values():
+                self.assertGreaterEqual(s["count"], 1)
+                self.assertEqual(s["latest"]["center_freq_mhz"], s["fc_mhz"])
+                self.assertEqual(s["latest"]["input_hw"], [1280, 128])
+                self.assertNotIn("u8", s["latest"])
+            # 依 seq 取圖：回傳的就是那一張
+            seq = slots[2425.0]["latest"]["seq"]
+            out = engine.render_image("model_input", seq=seq, rotate=True, boxes=True,
+                                      colormap="gray", long_side=480)
+            if out is not None:   # 這張可能剛好被擠出記憶體
+                self.assertEqual(out[1], seq)
+                self.assertEqual(out[0][:2], b"\xff\xd8")
+            self.assertIsNone(engine.render_image("spectrogram", seq=10 ** 9, rotate=False,
+                                                  boxes=True, colormap="viridis"))
+        finally:
+            engine.shutdown()
+
     def test_spectrogram_source_skips_stft(self):
         np.save(self.tmp / "spectrogram" / "s.npy", np.random.default_rng(0).normal(-80, 5, (2, 500, 100)).astype(np.float32))
         engine = make_engine(self.tmp, source={"type": "spectrogram_file", "file": "s.npy"})
@@ -147,8 +174,24 @@ class ServerTest(unittest.TestCase):
         st = json.loads(body)
         self.assertEqual(st["state"], "running")
         self.assertEqual(st["settings"]["spectrogram"]["window"], "hann")
+        code, body = self._req("/api/detections")
+        self.assertEqual(code, 200)
+        view = json.loads(body)
+        self.assertTrue(view["slots"])
+        seq = view["slots"][0]["latest"]["seq"]
+        req = urllib.request.Request(f"{self.base}/api/image/spectrogram.jpg?seq={seq}&size=99999")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                self.assertEqual(r.headers["X-Frame-Seq"], str(seq))
+        except urllib.error.HTTPError as e:   # 已被新的取代
+            self.assertEqual(e.code, 404)
+        code, _ = self._req("/api/image/spectrogram.jpg?seq=999999999")
+        self.assertEqual(code, 404)
         code, _ = self._req("/api/stop", {})
         self.assertEqual(code, 200)
+        for path in ("/detections", "/detections.js", "/help.js"):
+            code, _ = self._req(path)
+            self.assertEqual(code, 200, path)
 
 
 if __name__ == "__main__":

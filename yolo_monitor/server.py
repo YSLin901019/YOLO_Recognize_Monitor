@@ -3,7 +3,9 @@
 GET  /api/status            目前狀態、設定、各段統計、系統資源
 GET  /api/history?since=N   每張圖的耗時紀錄（畫趨勢圖）
 GET  /api/options           可選的模型、檔案、窗函數、bladeRF 裝置、主系統 RF 參數
-GET  /api/image/<spectrogram|model_input>.jpg?rotate=0|1&boxes=0|1&cmap=viridis
+GET  /api/detections         多頻點偵測頁：每個中心頻率最新／最近一次有偵測的結果
+GET  /api/image/<spectrogram|model_input>.jpg?seq=N&rotate=0|1&boxes=0|1&cmap=viridis&size=900&narrow=220
+                            seq 省略＝最新；指定的 seq 已不在記憶體回 404。回應標頭 X-Frame-Seq
 GET  /api/export            匯出目前統計（JSON 下載）
 POST /api/start | /api/stop | /api/stats/reset | /api/snapshot
 POST /api/settings          JSON patch，例如 {"spectrogram": {"fft_size": 512}}
@@ -31,12 +33,16 @@ logger = logging.getLogger("yolo_monitor.server")
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/detections": ("detections.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/detections.js": ("detections.js", "text/javascript; charset=utf-8"),
+    "/help.js": ("help.js", "text/javascript; charset=utf-8"),
     "/charts.js": ("charts.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 IMAGES = {"/api/image/spectrogram.jpg": "spectrogram", "/api/image/model_input.jpg": "model_input"}
 MAX_BODY = 64 * 1024
+IMAGE_SIZE_RANGE = (240, 1800)
 
 
 def _json_default(obj):
@@ -121,13 +127,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.engine.history(since))
             if url.path == "/api/options":
                 return self._json(self.engine.options())
+            if url.path == "/api/detections":
+                return self._json(self.engine.detections_view())
             if url.path in IMAGES:
                 cmap = (query.get("cmap") or ["viridis"])[0]
                 if cmap not in COLORMAPS:
                     return self._error(400, "未知的色階")
-                data = self.engine.image(IMAGES[url.path], rotate=_int(query, "rotate", 0) == 1,
-                                         boxes=_int(query, "boxes", 1) == 1, colormap=cmap)
-                return self._send(200, data, "image/jpeg")
+                seq = _int(query, "seq", -1)
+                lo, hi = IMAGE_SIZE_RANGE
+                size = min(max(_int(query, "size", 900), lo), hi)
+                narrow = min(max(_int(query, "narrow", 220), 32), size)
+                out = self.engine.render_image(IMAGES[url.path], seq=seq if seq >= 0 else None,
+                                               rotate=_int(query, "rotate", 0) == 1,
+                                               boxes=_int(query, "boxes", 1) == 1, colormap=cmap,
+                                               long_side=size, min_narrow=narrow)
+                if out is None:
+                    return self._error(404, "這張已不在記憶體中")
+                data, got = out
+                return self._send(200, data, "image/jpeg", {"X-Frame-Seq": str(got)})
             if url.path == "/api/export":
                 name = time.strftime("yolo_monitor_%Y%m%d_%H%M%S.json")
                 return self._json(self.engine.export(),

@@ -144,3 +144,63 @@ figure img { display: block; max-width: 100%; max-height: 720px; border-radius: 
   .grid2 { grid-template-columns: 1fr; }
   .images { grid-template-columns: 1fr; }
 }
+
+/* ── 頁面切換 ── */
+.nav { display: flex; gap: 4px; margin-left: 8px; }
+.nav a { color: var(--text-secondary); text-decoration: none; padding: 4px 10px; border-radius: 6px; font-size: 13px; }
+.nav a:hover { color: var(--text-primary); background: var(--surface-2); }
+.nav a.active { color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border); }
+.card-head > a.small { color: var(--accent); text-decoration: none; }
+
+/* ── 說明彈窗 ── */
+[data-help] { text-decoration: underline dotted rgba(255, 255, 255, 0.35); text-underline-offset: 3px; cursor: help; }
+select[data-help], button[data-help], a[data-help] { text-decoration: none; }
+.help-pop { position: fixed; z-index: 50; max-width: 360px; pointer-events: none; background: #262626;
+  border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; padding: 8px 11px; font-size: 12.5px;
+  line-height: 1.55; box-shadow: 0 6px 20px rgba(0, 0, 0, .55); }
+.help-pop .help-title { font-weight: 600; margin-bottom: 3px; }
+.help-pop .help-body { color: #cfcfcf; white-space: pre-line; }
+
+/* ── 多頻點偵測頁 ── */
+.toolbar { position: sticky; top: 49px; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+  padding: 8px 16px; background: var(--page); border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.toolbar label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.toolbar select { padding: 3px 6px; font-size: 12.5px; }
+.toolbar label.check { color: var(--text-primary); }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 12px 16px; align-items: start; }
+.fgrid.vertical { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.fcard { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.fcard.expanded { grid-column: 1 / -1; }
+.fcard.stale { opacity: 0.5; }
+.fhead { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; }
+.fhead > * { flex-shrink: 0; }
+.fhead .hits { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+.fhead .fc { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fhead .fc small { font-size: 11px; font-weight: 400; color: var(--text-secondary); }
+.fhead .expand { margin-left: auto; padding: 1px 7px; }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--border); }
+.badge:empty { display: none; }
+.badge.hit { color: #111; background: var(--warning); border-color: var(--warning); font-weight: 600; }
+.fmeta { margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pair { display: flex; flex-direction: column; gap: 6px; }
+.pair figure img { display: block; width: 100%; height: auto; border-radius: 3px; background: #000; min-height: 40px; }
+.pair figcaption { font-size: 11.5px; margin-bottom: 2px; }
+.pair .empty { display: none; padding: 30px 0; text-align: center; font-size: 12px; }
+.fcard.no-data .pair figure, .fcard.no-data .fdets { display: none; }
+.fcard.no-data .pair .empty { display: block; }
+.fgrid.only-spec .f-model, .fgrid.only-model .f-spec { display: none; }
+/* 時間軸垂直：兩張並排，高度固定 */
+.fgrid.vertical .pair { flex-direction: row; justify-content: center; }
+.fgrid.vertical .pair figure { flex: 0 1 auto; min-width: 0; }
+.fgrid.vertical .pair figure img { width: auto; max-width: 100%; height: clamp(240px, 32vh, 640px); }
+.fgrid.vertical .fcard.expanded .pair figure img { height: clamp(400px, 78vh, 1400px); }
+.fdets { margin: 6px 0 0; font-size: 11px; }
+.fdets th, .fdets td { padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fdets tbody { display: block; height: 62px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #444 transparent; }
+.fdets thead, .fdets tbody tr { display: table; width: 100%; table-layout: fixed; }
+.fdets th:nth-child(1), .fdets td:nth-child(1) { width: 26%; }
+.fdets th:nth-child(2), .fdets td:nth-child(2) { width: 11%; }
+.fdets th:nth-child(3), .fdets td:nth-child(3) { width: 19%; }
+.fdets th:nth-child(4), .fdets td:nth-child(4) { width: 18%; }
+.fcard.expanded .fdets tbody { height: auto; max-height: 260px; }
+.swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }

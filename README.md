@@ -57,6 +57,8 @@ sudo systemctl start ismartwave.target
 | 3. STFT 參數 | FFT size、overlap、窗函數（Kaiser β 可調、Hann、Hamming、Blackman、Blackman-Harris、Nuttall、Flat top、Rectangular）、torch／numpy 引擎、torch 執行緒數；模型輸入 H×W（HEF 固定時鎖定為 HEF 尺寸）。即時顯示 hop、實際 overlap、時頻圖大小、縮放比、頻率／時間解析度、保留頻寬、窗 ENBW／旁瓣 |
 | 4. bladeRF 設定 | 固定比照主系統：61.44 MS/s、50 MHz、15.36 ms（942,080 點）、SC16_Q11、16×8192 buffers、8 transfers、手動增益 60 dB、YOLO 輪巡 7 頻點、quick tune（只預載頻點／比照主系統 119 格點）、drain＋settle（quick 3 ms／gain 3 ms／其他 10 ms）、削波比例 |
 | 5. 模組化 | 來源、STFT、前處理、模型後端各自獨立；來源可直接提供時頻圖（見下節） |
+| 多頻點偵測頁 | `/detections`：每個中心頻率一格（預設最多 10 組，1920×1080 一個畫面放得下），原始時頻圖與模型輸入並排加偵測表；可切「最新一張／最近有偵測」、時間軸方向、只看其中一張、欄數、更新間隔。網址參數可固定版面，例如 `/detections?mode=last_hit&max=8` |
+| 參數說明 | 兩個頁面所有參數、欄位、階段名稱都有虛線底線，滑鼠移上去會顯示說明（內容在 `static/help.js`） |
 
 ## 架構
 
@@ -78,7 +80,7 @@ yolo_monitor/
   pipeline.py          引擎：擷取執行緒 → 佇列（滿了丟最舊）→ 處理執行緒；即時套用設定
   render.py            時頻圖／模型輸入轉 JPEG（含偵測框），只在網頁要圖時才做
   server.py            標準函式庫 HTTP 伺服器與 JSON API
-  static/              網頁（原生 JS，不需外網）
+  static/              網頁（原生 JS，不需外網）：index（流程監控）、detections（多頻點偵測）、help.js（參數說明）
 ```
 
 設定存在 `data/settings.json`。來源、模型、quick tune 模式、CPU affinity 改了會自動重啟；其餘（STFT、門檻、頻點、增益…）下一張就生效。
@@ -129,3 +131,10 @@ cd /home/iwave/git_repo/YOLO_Recognize_Monitor && ../ismartwave/.venv/bin/python
 ```
 
 不需要硬體。`test_matches_ismartwave_converter` 會直接載入 ismartwave 的 `SpectrogramConverter`，確認預設參數的輸出一致（誤差 < 0.001 dB）。
+
+### 偵測框與兩張影像
+
+YOLO **只在模型輸入**（預設 1280×128，uint8 → 模糊 → resize）上辨識一次。框以 0–1 正規化座標記錄，
+同一組框再畫回原始解析度時頻圖（3514×312），用來檢查縮小後的框是否確實蓋住原圖中的訊號；原圖本身不送進模型。
+影像 API 以 `seq` 指定要畫哪一張，所以圖上的框與旁邊的偵測表一定來自同一張。
+

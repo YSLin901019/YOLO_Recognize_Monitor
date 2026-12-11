@@ -25,6 +25,10 @@ class ModelInputBuilder:
         self.height, self.width, self.blur = int(height), int(width), bool(blur)
         self._buffer = np.empty((self.height, self.width, 3), dtype=np.uint8)
 
+    @property
+    def height_width(self) -> tuple[int, int]:
+        return self.height, self.width
+
     def build(self, image_u8: np.ndarray) -> tuple[np.ndarray, dict]:
         perf = time.perf_counter
         t0 = perf()

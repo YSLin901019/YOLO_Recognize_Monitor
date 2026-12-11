@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多頻點偵測 · YOLO Recognize Monitor</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="det-page">
+<header class="topbar">
+  <div class="brand">YOLO Recognize Monitor<span class="sub">多頻點偵測結果</span></div>
+  <div class="state"><span id="state-pill" class="pill">—</span><span id="summary" class="muted small"></span></div>
+  <nav class="nav"><a href="/">流程監控</a><a href="/detections" class="active" data-help="det.page">多頻點偵測</a></nav>
+  <div class="actions">
+    <button id="btn-start" class="primary">開始</button>
+    <button id="btn-stop">停止</button>
+  </div>
+</header>
+<div class="toolbar">
+  <label><span data-help="det.mode">顯示</span>
+    <select id="opt-mode"><option value="latest">最新一張</option><option value="last_hit">最近有偵測</option></select></label>
+  <label><span data-help="det.which">影像</span>
+    <select id="opt-which"><option value="both">兩張對照</option><option value="spectrogram">只看原始時頻圖</option><option value="model_input">只看模型輸入</option></select></label>
+  <label><span data-help="det.layout">方向</span>
+    <select id="opt-rotate"><option value="1">時間軸水平</option><option value="0">時間軸垂直</option></select></label>
+  <label class="check"><input type="checkbox" id="opt-boxes" checked> <span data-help="img-boxes">偵測框</span></label>
+  <label><span data-help="img-cmap">色階</span><select id="opt-cmap"></select></label>
+  <label><span data-help="det.cols">欄數</span>
+    <select id="opt-cols"><option value="0">自動</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+  <label><span data-help="det.max">組數</span>
+    <select id="opt-max"><option>4</option><option>6</option><option>8</option><option>10</option><option>12</option><option>16</option></select></label>
+  <label><span data-help="det.interval">更新間隔</span>
+    <select id="opt-interval"><option value="500">0.5 s</option><option value="1000">1 s</option><option value="2000">2 s</option><option value="5000">5 s</option></select></label>
+  <label class="check"><input type="checkbox" id="opt-pause"> <span data-help="img-pause">暫停更新</span></label>
+</div>
+<div id="banner" class="banner hidden"></div>
+<main id="grid" class="fgrid"></main>
+<template id="card-tpl">
+  <article class="fcard">
+    <header class="fhead">
+      <span class="fc" data-help="中心頻率"></span>
+      <span class="badge"></span>
+      <span class="hits muted small" data-help="det.hits"></span>
+      <span class="age muted small" data-help="det.age"></span>
+      <button class="expand small" title="放大／還原這一格">放大</button>
+    </header>
+    <div class="fmeta muted small"></div>
+    <div class="pair">
+      <figure class="f-spec"><figcaption><span data-help="cap.spec">原始時頻圖</span> <span class="muted cap"></span></figcaption><img alt="原始時頻圖"></figure>
+      <figure class="f-model"><figcaption><span data-help="cap.model">模型輸入</span> <span class="muted cap"></span></figcaption><img alt="模型輸入"></figure>
+      <div class="empty muted"></div>
+    </div>
+    <table class="mini fdets">
+      <thead><tr><th><span data-help="det.class">類別</span></th><th class="num"><span data-help="det.score">信心</span></th><th class="num"><span data-help="det.fc">中心 MHz</span></th><th class="num"><span data-help="det.bw">頻寬 MHz</span></th><th class="num"><span data-help="det.time">時間 ms</span></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </article>
+</template>
+<script src="/help.js"></script>
+<script src="/charts.js"></script>
+<script src="/detections.js"></script>
+</body>
+</html>

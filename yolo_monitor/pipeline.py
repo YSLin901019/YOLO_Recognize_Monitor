@@ -16,7 +16,7 @@ import os
 import queue
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +40,9 @@ DEFAULT_INPUT_HW = (1280, 128)
 MAX_CONSECUTIVE_SOURCE_ERRORS = 3
 MAX_CONSECUTIVE_PROCESS_ERRORS = 20
 JOIN_TIMEOUT_S = 8.0
+RECENT_FRAMES = 16        # 保留最近幾張（含影像），讓網頁依 seq 取到與表格同一張的圖
+MAX_FC_SLOTS = 16         # 多頻點頁面：最多記住幾個中心頻率的最新結果
+IMAGE_CACHE_SIZE = 64
 
 
 class Engine:
@@ -71,7 +74,9 @@ class Engine:
         self._last_frame: Frame | None = None
         self._last_spec_db: np.ndarray | None = None
         self._history: deque = deque(maxlen=600)
-        self._image_cache: dict = {}
+        self._recent: deque = deque(maxlen=RECENT_FRAMES)
+        self._by_fc: OrderedDict = OrderedDict()   # fc(MHz) → {"latest", "last_hit", "count", "hits"}
+        self._image_cache: OrderedDict = OrderedDict()
         self._input_hw = DEFAULT_INPUT_HW
         self._model_info: dict = {}
         self._source_info: dict = {}
@@ -219,6 +224,8 @@ class Engine:
             self._state = "running"
             self._started_at = time.time()
             self._image_cache.clear()
+            self._recent.clear()
+            self._by_fc.clear()
         self.stats.reset()
         self._threads.extend(workers)
         for t in workers:
@@ -379,24 +386,37 @@ class Engine:
 
         det_out = self._describe_detections(dets, frame, num_samples)
         model_gray = model_input[:, :, 0].copy()
+        fc_mhz = round(frame.center_freq_hz / 1e6, 4)
+        entry = {
+            "seq": frame.seq,
+            "captured_at": frame.captured_at,
+            "center_freq_mhz": fc_mhz,
+            "gain_db": frame.gain_db,
+            "kind": frame.kind,
+            "spectrogram_shape": list(spec_db.shape),
+            "spectrogram_db_range": [float(spec_db.min()), float(spec_db.max())],
+            "input_hw": list(builder.height_width),
+            "info": {k: v for k, v in frame.info.items() if not k.startswith("_")},
+            "detections": det_out,
+            "u8": u8,
+            "model_gray": model_gray,
+        }
         with self._lock:
             if num_samples:
                 self._last_num_samples = num_samples
             self._last_frame = frame
             self._last_spec_db = spec_db if frame.kind != KIND_IQ else None
-            self._latest = {
-                "seq": frame.seq,
-                "captured_at": frame.captured_at,
-                "center_freq_mhz": frame.center_freq_hz / 1e6,
-                "gain_db": frame.gain_db,
-                "kind": frame.kind,
-                "spectrogram_shape": list(spec_db.shape),
-                "spectrogram_db_range": [float(spec_db.min()), float(spec_db.max())],
-                "info": {k: v for k, v in frame.info.items() if not k.startswith("_")},
-                "detections": det_out,
-                "u8": u8,
-                "model_gray": model_gray,
-            }
+            self._latest = entry
+            self._recent.append(entry)
+            slot = self._by_fc.pop(fc_mhz, None) or {"latest": None, "last_hit": None, "count": 0, "hits": 0}
+            slot["latest"] = entry
+            slot["count"] += 1
+            if det_out:
+                slot["last_hit"] = entry
+                slot["hits"] += 1
+            self._by_fc[fc_mhz] = slot            # 移到最後＝最近更新
+            while len(self._by_fc) > MAX_FC_SLOTS:
+                self._by_fc.popitem(last=False)
             self._history.append({
                 "seq": frame.seq, "t": frame.captured_at, "fc": round(frame.center_freq_hz / 1e6, 3),
                 "acq": timings.get("acquire.total", 0) * 1e3,
@@ -463,9 +483,7 @@ class Engine:
     def status(self) -> dict:
         settings = self.settings
         with self._lock:
-            latest = None
-            if self._latest is not None:
-                latest = {k: v for k, v in self._latest.items() if k not in ("u8", "model_gray")}
+            latest = _summary(self._latest)
             state = {
                 "state": self._state,
                 "error": self._error,
@@ -520,25 +538,65 @@ class Engine:
             "colormaps": list(rd.COLORMAPS),
         }
 
-    def image(self, which: str, *, rotate: bool, boxes: bool, colormap: str) -> bytes:
+    def detections_view(self) -> dict:
+        """多頻點偵測頁：每個中心頻率最新一張與最近一次有偵測的一張（不含影像）。"""
+        settings = self.settings
         with self._lock:
-            latest = self._latest
-        if latest is None:
-            return rd.placeholder()
-        key = (which, latest["seq"], rotate, boxes, colormap)
-        cached = self._image_cache.get(which)
-        if cached and cached[0] == key:
-            return cached[1]
-        src = latest["u8"] if which == "spectrogram" else latest["model_gray"]
-        cmap = colormap if which == "spectrogram" else ("gray" if colormap == "gray" else colormap)
-        data = rd.render(src, latest["detections"], colormap=cmap, rotate=rotate, boxes=boxes)
-        self._image_cache[which] = (key, data)
-        return data
+            slots = [{"fc_mhz": fc, "count": s["count"], "hits": s["hits"],
+                      "latest": _summary(s["latest"]), "last_hit": _summary(s["last_hit"])}
+                     for fc, s in self._by_fc.items()]
+            state = self._state
+        return {"state": state, "time": time.time(), "slots": slots,
+                "frequencies_mhz": settings["rf"]["frequencies_mhz"], "hop": settings["rf"]["hop"],
+                "source_type": settings["source"]["type"]}
+
+    def _find_entry(self, seq: int | None) -> dict | None:
+        with self._lock:
+            if seq is None:
+                return self._latest
+            if self._latest is not None and self._latest["seq"] == seq:
+                return self._latest
+            for e in self._recent:
+                if e["seq"] == seq:
+                    return e
+            for slot in self._by_fc.values():
+                for e in (slot["latest"], slot["last_hit"]):
+                    if e is not None and e["seq"] == seq:
+                        return e
+        return None
+
+    def render_image(self, which: str, *, seq: int | None = None, rotate: bool, boxes: bool,
+                     colormap: str, long_side: int = rd.DISPLAY_LONG_SIDE,
+                     min_narrow: int = rd.MIN_NARROW_SIDE) -> tuple[bytes, int] | None:
+        """畫出指定 seq（省略＝最新）的時頻圖或模型輸入；回傳 (JPEG, seq)。
+        指定的 seq 已不在記憶體時回傳 None（避免把別張的圖配上這張的偵測表）。"""
+        entry = self._find_entry(seq)
+        if entry is None:
+            return (rd.placeholder(), -1) if seq is None else None
+        key = (which, entry["seq"], rotate, boxes, colormap, long_side, min_narrow)
+        with self._lock:
+            data = self._image_cache.get(key)
+            if data is not None:
+                self._image_cache.move_to_end(key)
+                return data, entry["seq"]
+        src = entry["u8"] if which == "spectrogram" else entry["model_gray"]
+        data = rd.render(src, entry["detections"], colormap=colormap, rotate=rotate, boxes=boxes,
+                         long_side=long_side, min_narrow=min_narrow)
+        with self._lock:
+            self._image_cache[key] = data
+            while len(self._image_cache) > IMAGE_CACHE_SIZE:
+                self._image_cache.popitem(last=False)
+        return data, entry["seq"]
+
+    def image(self, which: str, *, rotate: bool, boxes: bool, colormap: str) -> bytes:
+        return self.render_image(which, rotate=rotate, boxes=boxes, colormap=colormap)[0]
 
     def reset_stats(self) -> None:
         self.stats.reset()
         with self._lock:
             self._history.clear()
+            for slot in self._by_fc.values():
+                slot["count"] = slot["hits"] = 0
 
     def save_snapshot(self) -> dict:
         """把最新一筆 IQ（或時頻圖）存進 data/，之後可用檔案來源重播。"""
@@ -574,3 +632,10 @@ class Engine:
     def shutdown(self) -> None:
         self.stop()
         self.system.stop()
+
+
+def _summary(entry: dict | None) -> dict | None:
+    """結果去掉影像陣列，給 JSON。"""
+    if entry is None:
+        return None
+    return {k: v for k, v in entry.items() if k not in ("u8", "model_gray")}
